@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+ content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Elif'e ♡</title>
+
+<style>
+*{
+  box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#030103;
+}
+
+body{
+  font-family:Georgia,serif;
+  user-select:none;
+  color:white;
+}
+
+#scene{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  touch-action:none;
+  cursor:grab;
+}
+
+#scene:active{
+  cursor:grabbing;
+}
+
+#message{
+  position:fixed;
+  bottom:calc(6% + env(safe-area-inset-bottom));
+  left:0;
+  width:100%;
+  text-align:center;
+  pointer-events:none;
+  opacity:0;
+  padding:0 12px;
+}
+
+#love{
+  display:inline-block;
+  font-family:Georgia,"Times New Roman",serif;
+  font-size:clamp(19px,min(5.4vw,3.8vh),43px);
+  line-height:1.5;
+  font-style:italic;
+  font-weight:400;
+  letter-spacing:.025em;
+  background:linear-gradient(
+    110deg,
+    #efafc6 5%,
+    #fff0dc 30%,
+    #ffb5d5 48%,
+    #fff9ef 55%,
+    #e8a5bc 80%
+  );
+  background-size:250% 100%;
+  background-clip:text;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 11px #ee679e65);
+  animation:shine 7s ease-in-out infinite;
+}
+
+@keyframes shine{
+  0%,100%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+}
+
+#heart{
+  display:block;
+  color:#f6a8c2;
+  font-size:17px;
+  margin-top:5px;
+  text-shadow:0 0 15px #ff4e90;
+  animation:heartbeat 3s ease-in-out infinite;
+}
+
+@keyframes heartbeat{
+  0%,100%{opacity:.42;transform:scale(.9)}
+  50%{opacity:1;transform:scale(1.12)}
+}
+
+#controls{
+  position:fixed;
+  top:calc(15px + env(safe-area-inset-top));
+  right:15px;
+  display:flex;
+  gap:8px;
+  z-index:5;
+}
+
+button{
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  border:1px solid #ffc5da30;
+  background:#210e1b55;
+  color:#ffe5ee;
+  font-size:17px;
+  cursor:pointer;
+  backdrop-filter:blur(12px);
+  transition:background .3s,transform .3s;
+}
+
+button:hover{
+  background:#8f335566;
+  transform:scale(1.08);
+}
+
+button:focus-visible{
+  outline:1px solid #ffc9dc;
+}
+
+body.paused #heart,
+body.paused #love{
+  animation-play-state:paused;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="scene" aria-label="Harflerden oluşan pembe gül buketi">
+</canvas>
+
+<div id="message">
+  <span id="love">elif seni seviyorum birtanem</span>
+  <span id="heart">♡</span>
+</div>
+
+<div id="controls">
+  <button id="replay" aria-label="Tekrar oynat">↻</button>
+  <button id="pause" aria-label="Duraklat">Ⅱ</button>
+
+</div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d");
+const message = document.getElementById("message");
+
+const PI = Math.PI;
+const TAU = PI * 2;
+
+const words =
+  "seni seviyorum  özür dilerim  iyi ki varsın  ";
+
+const quality = 2;
+
+let W,H,DPR,scale;
+let time = 0;
+let last = performance.now();
+let paused = false;
+let targetX = 0;
+let targetY = 0;
+let tiltX = 0;
+let tiltY = 0;
+let dragging = false;
+let startX = 0;
+let startY = 0;
+
+function clamp(x,a=0,b=1){
+  return Math.max(a,Math.min(b,x));
+}
+
+function smooth(x){
+  x=clamp(x);
+  return x*x*(3-2*x);
+}
+
+function ease(x){
+  return 1-Math.pow(1-clamp(x),3);
+}
+
+function random(a,b){
+  return a+Math.random()*(b-a);
+}
+
+function resize(){
+  W=innerWidth;
+  H=innerHeight;
+
+  DPR=Math.min(devicePixelRatio||1,2.5);
+
+  canvas.width=Math.round(W*DPR);
+  canvas.height=Math.round(H*DPR);
+
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+
+  scale=Math.min(W/630,H/1010);
+
+  buildBackground();
+}
+
+function layer(w,h,q=quality){
+  const a=document.createElement("canvas");
+  a.width=Math.ceil(w*q);
+  a.height=Math.ceil(h*q);
+
+  const g=a.getContext("2d");
+  g.scale(q,q);
+
+  return {a,g,w,h};
+}
+
+function drawLayer(g,l,x,y){
+  g.drawImage(l.a,x,y,l.w,l.h);
+}
+
+function letter(g,ch,x,y,size,color,angle=0){
+  if(ch===" ") return;
+
+  g.save();
+  g.translate(x,y);
+  g.rotate(angle);
+  g.font=`500 ${size}px monospace`;
+  g.textAlign="center";
+  g.textBaseline="middle";
+  g.fillStyle=color;
+  g.fillText(ch,0,0);
+  g.restore();
+}
+
+function textAt(index){
+  return words[
+    ((Math.floor(index)%words.length)+words.length)
+    %words.length
+  ];
+}
+
+/* ---------------------------------
+   ARKA PLAN
+--------------------------------- */
+
+let background;
+
+function buildBackground(){
+  background=layer(W,H,1);
+  const g=background.g;
+
+  g.fillStyle="#030103";
+  g.fillRect(0,0,W,H);
+
+  function glow(x,y,r,color){
+    const a=g.createRadialGradient(x,y,0,x,y,r);
+    a.addColorStop(0,color);
+    a.addColorStop(1,"rgba(0,0,0,0)");
+    g.fillStyle=a;
+    g.fillRect(0,0,W,H);
+  }
+
+  glow(W*.5,H*.34,scale*500,"#530527");
+  glow(W*.48,H*.37,scale*345,"#720936");
+  glow(W*.5,H*.72,scale*255,"#311421");
+}
+
+/* ---------------------------------
+   ÜÇ BOYUTLU GÜL YAPRAKLARI
+--------------------------------- */
+
+const palettes=[
+  {h:332,s:88,l:59},
+  {h:343,s:83,l:44},
+  {h:326,s:82,l:53},
+  {h:338,s:85,l:64}
+];
+
+const petalCache=new Map();
+
+function createPetal(type,variant){
+  const key=type+"-"+variant;
+
+  if(petalCache.has(key)){
+    return petalCache.get(key);
+  }
+
+  const p=palettes[type];
+
+  const L=layer(200,145);
+  const g=L.g;
+
+  g.translate(100,130);
+
+  const phase=variant*1.71;
+
+  function surface(u,v){
+    const width=
+      12+
+      75*Math.pow(Math.sin(v*PI*.67),.73);
+
+    const edge=Math.abs(u);
+
+    const x=
+      u*width+
+      Math.sin(v*3.2+phase)*v*4;
+
+    const y=
+      -v*104+
+      Math.pow(edge,2.15)*v*31+
+      Math.sin(u*4+phase)*v*4+
+      Math.sin(u*8+phase)*v*v*2.5;
+
+    const z=
+      23*Math.sin(v*PI)-
+      17*u*u*v+
+      13*Math.pow(v,5);
+
+    return {x,y:y-z*.36,z};
+  }
+
+  // Gölge: yaprakların birbirinden ayrılması için.
+  g.beginPath();
+
+  for(let i=0;i<=60;i++){
+    const a=surface(-1,i/60);
+    if(i===0)g.moveTo(a.x,a.y);
+    else g.lineTo(a.x,a.y);
+  }
+
+  for(let i=0;i<=100;i++){
+    const a=surface(-1+i/50,1);
+    g.lineTo(a.x,a.y);
+  }
+
+  for(let i=60;i>=0;i--){
+    const a=surface(1,i/60);
+    g.lineTo(a.x,a.y);
+  }
+
+  g.closePath();
+
+  const shadow=g.createLinearGradient(0,0,0,-115);
+
+  shadow.addColorStop(0,"rgba(17,0,10,.98)");
+  shadow.addColorStop(.6,"rgba(38,1,19,.94)");
+  shadow.addColorStop(1,"rgba(45,2,24,.87)");
+
+  g.fillStyle=shadow;
+  g.fill();
+
+  // Harfler yüzeyin doğal eğrisi boyunca dizilir.
+  for(let j=0;j<=24;j++){
+    const v=.025+j/24*.975;
+
+    const left=surface(-1,v);
+    const right=surface(1,v);
+
+    const count=Math.max(
+      6,
+      Math.floor((right.x-left.x)/3.35)
+    );
+
+    for(let i=0;i<=count;i++){
+      const u=-1+2*i/count;
+
+      const a=surface(u,v);
+      const b=surface(u+.008,v);
+
+      const angle=Math.atan2(
+        b.y-a.y,
+        b.x-a.x
+      );
+
+      const edge=Math.abs(u);
+      const rim=Math.pow(v,8);
+
+      let light=
+        p.l-25+
+        24*v+
+        10*Math.sin(v*PI)+
+        20*rim-
+        14*edge*edge-
+        5*u+
+        3*Math.sin(u*5+phase);
+
+      light=clamp(light,16,92);
+
+      const color=
+        `hsl(${p.h+v*5},
+        ${p.s-rim*16}%,
+        ${light}%)`;
+
+      letter(
+        g,
+        textAt(i+j*11+variant*5),
+        a.x,
+        a.y,
+        5.05+v*.65,
+        color,
+        angle
+      );
+    }
+  }
+
+  // Gülün kıvrılmış parlak kenarı.
+  for(let i=0;i<=51;i++){
+    const u=-1+i/51*2;
+    const a=surface(u,1);
+    const b=surface(u+.01,1);
+
+    letter(
+      g,
+      textAt(i+variant*7),
+      a.x,
+      a.y-1,
+      5.6,
+      `hsla(${p.h+7},90%,83%,.88)`,
+      Math.atan2(b.y-a.y,b.x-a.x)
+    );
+  }
+
+  petalCache.set(key,L);
+  return L;
+}
+
+/* ---------------------------------
+   GÜL MERKEZİNDEKİ SPİRAL
+--------------------------------- */
+
+function makeCore(type){
+  const L=layer(80,80);
+  const g=L.g;
+  const p=palettes[type];
+
+  g.translate(40,40);
+
+  const grad=g.createRadialGradient(0,0,1,0,0,36);
+
+  grad.addColorStop(0,"#2b0016");
+  grad.addColorStop(1,"rgba(47,1,25,0)");
+
+  g.fillStyle=grad;
+  g.fillRect(-40,-40,80,80);
+
+  for(let row=0;row<4;row++){
+    let k=0;
+
+    for(let a=.5;a<PI*7.8;){
+      const r=1.5+a*1.2+row*1.5;
+
+      const x=Math.cos(a)*r;
+      const y=Math.sin(a)*r*.9;
+
+      const light=
+        p.l-8+
+        row*6+
+        9*Math.sin(a+.6);
+
+      letter(
+        g,
+        textAt(k+row*8),
+        x,y,
+        4.5,
+        `hsl(${p.h},88%,${light}%)`,
+        a+PI/2
+      );
+
+      a+=3.05/Math.max(r,2);
+      k++;
+    }
+  }
+
+  return L;
+}
+
+const roses=[];
+
+function newRose(x,y,r,type,delay,rotation,lean){
+  const rose={
+    x,y,r,type,delay,rotation,lean,
+    petals:[],
+    core:makeCore(type),
+    cache:null
+  };
+
+  const rings=[
+    {n:9,r:1.00,offset:.12},
+    {n:8,r:.82,offset:.51},
+    {n:7,r:.65,offset:.09},
+    {n:6,r:.48,offset:.63},
+    {n:5,r:.34,offset:.28},
+    {n:4,r:.23,offset:.81}
+  ];
+
+  rings.forEach((ring,index)=>{
+    for(let i=0;i<ring.n;i++){
+      const angle=
+        i/ring.n*TAU+
+        ring.offset+
+        index*.33+
+        random(-.055,.055);
+
+      rose.petals.push({
+        angle,
+        ring:index,
+        radius:ring.r*random(.96,1.04),
+        width:random(.91,1.08),
+        curl:random(-.09,.09),
+        texture:createPetal(type,(i+index)%4)
+      });
+    }
+  });
+
+  roses.push(rose);
+  return rose;
+}
+
+// Arka sıradan öne doğru.
+newRose(0,-188,113,2,1.10,-.18,.79);
+newRose(-123,-143,119,1,1.35,-.32,.80);
+newRose(126,-140,119,2,1.55,.29,.82);
+
+newRose(-183,-47,111,0,1.75,-.48,.80);
+newRose(184,-38,113,1,1.92,.42,.83);
+
+newRose(0,22,132,3,2.08,.06,.81);
+
+// Ortadaki büyük gül en son çizilir.
+newRose(0,-82,158,0,0,.08,.84);
+
+function paintRose(g,rose,progress){
+  const p=clamp(progress);
+
+  if(p<=0)return;
+
+  g.save();
+
+  g.rotate(rose.rotation);
+  g.scale(rose.r/110,rose.r/110*rose.lean);
+
+  for(const petal of rose.petals){
+    // İç yapraklar önce, dış yapraklar sonra açılır.
+    const wait=(5-petal.ring)*.085;
+    const open=smooth((p-wait)/.58);
+
+    if(open<=0)continue;
+
+    const radius=petal.radius;
+
+    const spread=.17+.83*open;
+    const length=.38+.62*open;
+
+    g.save();
+
+    g.rotate(
+      petal.angle+
+      petal.curl+
+      (1-open)*.43
+    );
+
+    g.translate(
+      0,
+      -radius*(3+open*6)
+    );
+
+    g.scale(
+      radius*petal.width*spread,
+      radius*length
+    );
+
+    // Kapalı yaprağın dışarı kıvrılması.
+    g.transform(
+      1,
+      .04*(1-open),
+      .20*(1-open),
+      1,
+      0,0
+    );
+
+    g.globalAlpha*=Math.min(1,open*4);
+
+    drawLayer(g,petal.texture,-100,-130);
+
+    g.restore();
+  }
+
+  const coreOpen=ease(p*3);
+
+  if(coreOpen>0){
+    g.save();
+    g.rotate((1-coreOpen)*1.7);
+    g.scale(coreOpen,coreOpen);
+    g.globalAlpha*=coreOpen;
+    drawLayer(g,rose.core,-40,-40);
+    g.restore();
+  }
+
+  g.restore();
+}
+
+function renderRose(g,rose,t){
+  const p=clamp((t-rose.delay)/1.38);
+
+  if(p<=0)return;
+
+  g.save();
+
+  g.translate(rose.x,rose.y);
+
+  const emergence=.48+.52*ease(p*2);
+  g.scale(emergence,emergence);
+
+  if(p>=1){
+    if(!rose.cache){
+      const size=rose.r*2.85;
+
+      rose.cache=layer(size,size);
+
+      const c=rose.cache.g;
+      c.translate(size/2,size/2);
+      paintRose(c,rose,1);
+    }
+
+    drawLayer(
+      g,
+      rose.cache,
+      -rose.cache.w/2,
+      -rose.cache.h/2
+    );
+  }else{
+    paintRose(g,rose,p);
+  }
+
+  g.restore();
+}
+
+/* ---------------------------------
+   YEŞİL YAPRAKLAR
+--------------------------------- */
+
+function createLeaf(){
+  const L=layer(78,112);
+  const g=L.g;
+
+  g.translate(39,103);
+
+  g.beginPath();
+  g.moveTo(0,0);
+  g.bezierCurveTo(-36,-35,-25,-73,0,-98);
+  g.bezierCurveTo(34,-60,30,-24,0,0);
+  g.closePath();
+
+  g.fillStyle="#04130f";
+  g.fill();
+
+  for(let j=1;j<26;j++){
+    const v=j/26;
+
+    const width=
+      Math.pow(Math.sin(v*PI),.78)*25;
+
+    for(let i=-7;i<=7;i++){
+      const u=i/7;
+
+      const x=u*width+
+        Math.sin(v*PI)*3;
+
+      const y=-v*96+
+        Math.abs(u)*5;
+
+      const light=
+        23+
+        15*v-
+        8*Math.abs(u)+
+        (i===0?18:0)+
+        (u<0?6:0);
+
+      letter(
+        g,
+        textAt(i+j*5),
+        x,y,
+        4.9,
+        `hsl(${151+u*9},34%,${light}%)`,
+        -.23*u
+      );
+    }
+  }
+
+  return L;
+}
+
+const leafTexture=createLeaf();
+const greenery=layer(660,640);
+
+{
+  const g=greenery.g;
+
+  g.translate(330,330);
+
+  for(let i=0;i<58;i++){
+    const a=i/58*TAU;
+
+    const x=Math.cos(a)*random(191,232);
+    const y=-75+Math.sin(a)*random(143,178);
+
+    g.save();
+    g.translate(x,y);
+
+    g.rotate(
+      a+PI/2+random(-.4,.4)
+    );
+
+    const s=random(.43,.83);
+
+    g.scale(s,s);
+
+    drawLayer(g,leafTexture,-39,-103);
+
+    g.restore();
+  }
+
+  // Buketin çevresindeki küçük yaprak kümeleri.
+  for(let side of [-1,1]){
+    for(let i=0;i<18;i++){
+      const v=i/18;
+
+      g.save();
+
+      g.translate(
+        side*(241-v*105+random(-15,15)),
+        4+v*169
+      );
+
+      g.rotate(
+        side*random(.6,1.52)
+      );
+
+      const s=random(.28,.54);
+
+      g.scale(s,s);
+
+      drawLayer(g,leafTexture,-39,-103);
+
+      g.restore();
+    }
+  }
+}
+
+/* ---------------------------------
+   GÜMÜŞ BUKET SARIMI
+--------------------------------- */
+
+const wrapping=layer(620,640);
+
+{
+  const g=wrapping.g;
+  g.translate(310,245);
+
+  // Kısa ve ince yeşil dallar.
+  for(let i=0;i<36;i++){
+    const x=random(-215,215);
+    const startY=random(-65,48);
+
+    for(let j=0;j<52;j++){
+      const v=j/52;
+
+      letter(
+        g,
+        textAt(j+i),
+        x*(1-v)+Math.sin(v*PI)*8,
+        startY+(230-startY)*v,
+        5,
+        `hsla(151,28%,${22+15*v}%,.87)`,
+        Math.atan2(230-startY,-x)
+      );
+    }
+  }
+
+  function panel(side,index){
+    const x0=side*(240-index*45);
+
+    for(let row=0;row<23;row++){
+      const u=row/22;
+
+      for(let j=0;j<58;j++){
+        const v=j/57;
+
+        const x=
+          (x0-side*u*77)*
+          Math.pow(1-v,.92)+
+          side*(7+u*16)*v;
+
+        const y=
+          3+
+          v*232+
+          u*24*(1-v)+
+          Math.sin(u*PI)*14;
+
+        const fold=
+          Math.sin(u*PI*3.3+v*.8);
+
+        const light=
+          47+
+          18*fold+
+          20*v+
+          (row===0?20:0);
+
+        letter(
+          g,
+          textAt(j+row*5+index),
+          x,y,
+          5.3,
+          `hsla(332,15%,${light}%,.78)`,
+          Math.atan2(232,-x0+side*u*77)
+        );
+      }
+    }
+  }
+
+  for(const side of [-1,1]){
+    panel(side,0);
+    panel(side,1);
+    panel(side,2);
+  }
+
+  // Kurdele altında kalan kısa sarım.
+  for(let i=-17;i<=17;i++){
+    for(let j=0;j<33;j++){
+      const v=j/32;
+
+      const x=i*(1.4+v*2.7);
+      const y=232+v*132;
+
+      const l=45+14*Math.sin(i*.65)+v*6;
+
+      letter(
+        g,
+        textAt(i+j),
+        x,y,
+        5,
+        `hsla(335,12%,${l}%,.77)`,
+        1.5-i*.022
+      );
+    }
+  }
+}
+
+/* ---------------------------------
+   SATEN KURDELE
+--------------------------------- */
+
+const ribbon=layer(420,300);
+
+{
+  const g=ribbon.g;
+  g.translate(210,76);
+
+  function satin(x,y,u,v,ang,k){
+    const highlight=
+      Math.pow(Math.max(0,Math.sin(u*PI)),3);
+
+    const light=
+      54+
+      28*highlight+
+      10*Math.sin(v*TAU+u)+
+      6*Math.cos(v*12);
+
+    letter(
+      g,
+      textAt(k),
+      x,y,
+      5.25,
+      `hsl(333,14%,${clamp(light,42,96)}%)`,
+      ang
+    );
+  }
+
+  for(const side of [-1,1]){
+    // Uzun, kıvrımlı iki kurdele ucu.
+    for(let row=0;row<10;row++){
+      const u=row/9;
+
+      for(let j=0;j<=46;j++){
+        const v=j/46;
+
+        const x=
+          side*(
+            8+
+            69*v+
+            Math.sin(v*PI)*12+
+            u*19
+          );
+
+        const y=
+          8+v*174+
+          u*8-
+          9*Math.sin(u*PI)*Math.pow(v,9);
+
+        satin(
+          x,y,u,v,
+          PI/2-side*.36,
+          row+j*4
+        );
+      }
+    }
+
+    // İki saten halka.
+    for(let row=0;row<9;row++){
+      const u=row/8;
+
+      for(let j=0;j<=92;j++){
+        const a=j/92*TAU;
+
+        const x=
+          side*(
+            76-
+            (67+u*10)*Math.cos(a)
+          );
+
+        const y=
+          (22+u*13)*Math.sin(a)-
+          18*(1-Math.cos(a))/2+
+          6*Math.sin(a*2);
+
+        const dx=
+          side*(67+u*10)*Math.sin(a);
+
+        const dy=
+          (22+u*13)*Math.cos(a)-
+          9*Math.sin(a)+
+          12*Math.cos(a*2);
+
+        satin(
+          x,y,u,j/92,
+          Math.atan2(dy,dx),
+          row*3+j
+        );
+      }
+    }
+  }
+
+  // Ortadaki düğüm.
+  for(let j=-7;j<=7;j++){
+    for(let i=-8;i<=8;i++){
+      const d=(i/8)**2+(j/7)**2;
+      if(d>1)continue;
+
+      letter(
+        g,
+        textAt(i+j*4),
+        i*3.1,j*3.3,
+        5.5,
+        `hsl(334,13%,${93-d*34}%)`,
+        -.24
+      );
+    }
+  }
+
+  // İnce etiket ipi.
+  g.beginPath();
+  g.moveTo(7,7);
+  g.bezierCurveTo(25,29,28,62,84,80);
+  g.strokeStyle="#e6cad7";
+  g.lineWidth=1.05;
+  g.stroke();
+
+  // Hediye etiketi.
+  g.save();
+
+  g.translate(79,75);
+  g.rotate(.39);
+
+  g.beginPath();
+  g.roundRect(0,-10,116,46,6);
+  g.fillStyle="#130b12";
+  g.fill();
+
+  g.strokeStyle="#e9d9de";
+  g.lineWidth=1.4;
+  g.stroke();
+
+  g.beginPath();
+  g.roundRect(4,-6,108,38,4);
+  g.strokeStyle="#ad929e";
+  g.lineWidth=.65;
+  g.stroke();
+
+  g.beginPath();
+  g.arc(12,10,3,0,TAU);
+  g.strokeStyle="#eee0e5";
+  g.stroke();
+
+  g.fillStyle="#fff1f5";
+  g.font="15px monospace";
+  g.textAlign="center";
+  g.textBaseline="middle";
+  g.fillText("-egxnny",65,14);
+
+  g.restore();
+}
+
+/* ---------------------------------
+   UÇUŞAN GÜL YAPRAKLARI
+--------------------------------- */
+
+const falling=Array.from({length:22},()=>({
+  x:Math.random(),
+  y:Math.random(),
+  speed:random(.015,.049),
+  phase:random(0,TAU),
+  size:random(2.4,8.5),
+  depth:random(.25,1)
+}));
+
+const dust=Array.from({length:74},()=>({
+  x:Math.random(),
+  y:Math.random(),
+  speed:random(.004,.013),
+  phase:random(0,TAU),
+  size:random(.4,1.55)
+}));
+
+function drawEffects(t,front){
+  for(const f of falling){
+    if((f.depth>.8)!==front)continue;
+
+    const x=
+      f.x*W+
+      Math.sin(t*.68+f.phase)*31;
+
+    const y=
+      ((f.y+t*f.speed)%1.16-.08)*H;
+
+    const inside=
+      Math.abs(x-W/2)<scale*245 &&
+      y>H*.18 &&
+      y<H*.72;
+
+    ctx.save();
+
+    ctx.translate(x,y);
+    ctx.rotate(t*.65+f.phase);
+
+    const s=f.size*Math.min(1.25,W/420);
+
+    ctx.scale(
+      s*(.4+.6*Math.abs(Math.cos(t+f.phase))),
+      s
+    );
+
+    ctx.globalAlpha=
+      (.15+.34*f.depth)*
+      (inside?.27:1)*
+      smooth(t/1.4);
+
+    ctx.beginPath();
+
+    ctx.moveTo(0,1);
+    ctx.bezierCurveTo(-1,.5,-1.2,-.9,-.2,-.68);
+    ctx.bezierCurveTo(.9,-1.5,1.2,.5,0,1);
+
+    const c=ctx.createLinearGradient(-1,-1,1,1);
+    c.addColorStop(0,"#ff9ac1");
+    c.addColorStop(.55,"#cf376d");
+    c.addColorStop(1,"#62052c");
+
+    ctx.fillStyle=c;
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+function drawDust(t){
+  for(const d of dust){
+    const x=d.x*W+Math.sin(t*.3+d.phase)*10;
+    const y=((d.y-t*d.speed+100)%1)*H;
+
+    const opacity=
+      (.1+.17*(.5+.5*Math.sin(t*1.1+d.phase)))*
+      smooth(t);
+
+    ctx.beginPath();
+    ctx.arc(x,y,d.size,0,TAU);
+    ctx.fillStyle=`rgba(255,163,198,${opacity})`;
+    ctx.fill();
+  }
+}
+
+/* ---------------------------------
+   SAHNE VE ZAMAN ÇİZELGESİ
+--------------------------------- */
+
+function render(t){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+
+  ctx.fillStyle="#030103";
+  ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  ctx.globalAlpha=.23+.77*smooth(t/2.6);
+  drawLayer(ctx,background,0,0);
+  ctx.restore();
+
+  drawDust(t);
+  drawEffects(t,false);
+
+  const camera=1+.46*(1-ease(t/3.5));
+
+  const floatY=Math.sin(t*.85)*2.3;
+
+  ctx.save();
+
+  ctx.translate(
+    W/2,
+    H*.415+floatY
+  );
+
+  ctx.scale(scale*camera,scale*camera);
+
+  ctx.transform(
+    1,
+    tiltY*.038,
+    tiltX*.048,
+    1,
+    tiltX*10,
+    tiltY*6
+  );
+
+  // Sarım ve kurdele birlikte oluşur.
+  const wrap=smooth((t-.67)/1.58);
+
+  if(wrap>0){
+    ctx.save();
+
+    ctx.globalAlpha=wrap;
+
+    ctx.translate(0,220);
+    ctx.scale(.56+.44*wrap,.16+.84*wrap);
+    ctx.translate(0,-220);
+
+    drawLayer(ctx,wrapping,-310,-245);
+
+    ctx.restore();
+
+    ctx.save();
+
+    ctx.globalAlpha=wrap;
+    ctx.scale(.68+.32*wrap,.64+.36*wrap);
+
+    drawLayer(ctx,greenery,-330,-330);
+
+    ctx.restore();
+  }
+
+  // Güller ve derinlik.
+  roses.forEach((rose,i)=>{
+    ctx.save();
+
+    const depth=i===6?1:.3+i*.08;
+
+    ctx.translate(
+      tiltX*depth*15,
+      tiltY*depth*9
+    );
+
+    renderRose(ctx,rose,t);
+
+    ctx.restore();
+  });
+
+  if(wrap>0){
+    ctx.save();
+
+    ctx.translate(0,230);
+
+    ctx.globalAlpha=wrap;
+
+    ctx.scale(
+      .22+.78*wrap,
+      .22+.78*wrap
+    );
+
+    const shine=ctx.createRadialGradient(
+      0,0,0,0,0,125
+    );
+
+    shine.addColorStop(
+      0,
+      `rgba(255,220,233,${.14+.03*Math.sin(t)})`
+    );
+
+    shine.addColorStop(1,"rgba(255,220,233,0)");
+
+    ctx.fillStyle=shine;
+    ctx.fillRect(-125,-125,250,250);
+
+    drawLayer(ctx,ribbon,-210,-76);
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  drawEffects(t,true);
+
+  // Romantik mesaj.
+  const textOpen=smooth((t-3.32)/1.15);
+
+  message.style.opacity=textOpen;
+
+  message.style.transform=
+    `translateY(${(1-textOpen)*15}px)`;
+}
+
+/* ---------------------------------
+   ETKİLEŞİM
+--------------------------------- */
+
+canvas.addEventListener("pointerdown",e=>{
+  dragging=true;
+  startX=e.clientX;
+  startY=e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+
+  targetX=clamp(
+    (e.clientX-startX)/130,-1,1
+  );
+
+  targetY=clamp(
+    (e.clientY-startY)/150,-1,1
+  );
+});
+
+function release(){
+  dragging=false;
+  targetX=0;
+  targetY=0;
+}
+
+canvas.addEventListener("pointerup",release);
+canvas.addEventListener("pointercancel",release);
+canvas.addEventListener("lostpointercapture",release);
+
+const pauseButton=document.getElementById("pause");
+
+function setPaused(value){
+  paused=value;
+
+  document.body.classList.toggle("paused",value);
+
+  pauseButton.textContent=value?"▶":"Ⅱ";
+
+  pauseButton.setAttribute(
+    "aria-label",
+    value?"Devam ettir":"Duraklat"
+  );
+
+  last=performance.now();
+
+  schedule();
+}
+
+document.getElementById("replay").onclick=()=>{
+  time=0;
+  targetX=targetY=0;
+  tiltX=tiltY=0;
+  setPaused(false);
+  render(0);
+};
+
+pauseButton.onclick=()=>{
+  setPaused(!paused);
+};
+
+/* ---------------------------------
+   YENİLEME HIZINDAN BAĞIMSIZ DÖNGÜ
+--------------------------------- */
+
+let frameId=0;
+
+function schedule(){
+  if(!frameId && !paused && !document.hidden){
+    frameId=requestAnimationFrame(frame);
+  }
+}
+
+function frame(now){
+  frameId=0;
+
+  if(paused || document.hidden)return;
+
+  const dt=Math.min((now-last)/1000,.1);
+
+  last=now;
+  time+=dt;
+
+  const smoothing=1-Math.exp(-dt*6.5);
+
+  tiltX+=(targetX-tiltX)*smoothing;
+  tiltY+=(targetY-tiltY)*smoothing;
+
+  render(time);
+
+  schedule();
+}
+
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){
+    cancelAnimationFrame(frameId);
+    frameId=0;
+  }else{
+    last=performance.now();
+    schedule();
+  }
+});
+
+window.addEventListener("resize",()=>{
+  resize();
+  render(time);
+});
+
+resize();
+render(0);
+last=performance.now();
+schedule();
+
+</script>
+
+<!-- Ek süslemeler -->
+<style id="elif-ek-stil">
+.elif-ek{position:fixed;z-index:4;pointer-events:none;color:#f8cddd}
+.elif-benekk{
+ color:#efb6cf;
+ background-image:radial-gradient(circle,#fff1df 0 1px,#f4b5d2 1.1px,#a96c89 1.6px,transparent 1.9px);
+ background-size:4px 4px;
+ background-clip:text;-webkit-background-clip:text;
+ -webkit-text-fill-color:transparent;
+ filter:drop-shadow(0 0 5px #e786ad55);
+}
+#elif-diva{top:calc(18px + env(safe-area-inset-top));left:18px;font:600 clamp(17px,3vw,27px) ui-monospace,Consolas,monospace;letter-spacing:.1em}
+#elif-affet{bottom:calc(18px + env(safe-area-inset-bottom));left:16px;font:italic clamp(13px,2.5vw,23px) Georgia,serif}
+#elif-siir{bottom:calc(18px + env(safe-area-inset-bottom));right:15px;text-align:right;white-space:pre-line;font:italic clamp(10px,1.65vw,17px)/1.38 Georgia,serif;max-width:44vw}
+#elif-song{position:fixed;z-index:6;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font:12px ui-monospace,Consolas,monospace;color:#f5b9d2;text-decoration:none;white-space:nowrap;padding:5px 9px;text-shadow:0 0 9px #eb629a88}
+#elif-song:hover{text-decoration:underline}
+.elif-pastries{inset:0;overflow:hidden;opacity:.52}
+.elif-pastries .pastry{position:absolute;width:clamp(34px,6.5vw,82px);height:auto;overflow:visible;opacity:.65;filter:drop-shadow(0 0 7px #f0ad6850)}
+.elif-pastries .p1{left:8%;top:24%;transform:rotate(-13deg)}
+.elif-pastries .p2{right:9%;top:20%;transform:rotate(16deg);width:clamp(30px,5vw,64px)}
+.elif-pastries .p3{left:11%;top:64%;transform:rotate(10deg);width:clamp(32px,5.5vw,70px)}
+.elif-pastries .p4{right:9%;top:59%;transform:rotate(-12deg)}
+.elif-pastries .p5{left:26%;top:13%;transform:rotate(8deg);width:clamp(23px,3.7vw,48px);opacity:.4}
+@media(max-width:600px){
+ #elif-diva{left:12px;top:calc(15px + env(safe-area-inset-top))}
+ #elif-affet{left:10px;bottom:calc(13px + env(safe-area-inset-bottom))}
+ #elif-siir{right:9px;bottom:calc(33px + env(safe-area-inset-bottom));font-size:clamp(8px,2.3vw,12px);line-height:1.27}
+ #elif-song{font-size:10px;bottom:calc(5px + env(safe-area-inset-bottom))}
+}
+</style>
+<div class="elif-ek elif-pastries" aria-hidden="true">
+ <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+   <radialGradient id="elif-crust" cx="34%" cy="22%" r="76%"><stop stop-color="#ffe2a4"/><stop offset=".35" stop-color="#eab261"/><stop offset=".74" stop-color="#b46d2d"/><stop offset="1" stop-color="#773b18"/></radialGradient>
+   <radialGradient id="elif-syrup"><stop stop-color="#e4a857" stop-opacity=".8"/><stop offset="1" stop-color="#a45c2a" stop-opacity=".15"/></radialGradient>
+   <pattern id="elif-grain" width="9" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".65" fill="#ffe6ae" opacity=".75"/><circle cx="6" cy="5" r=".7" fill="#804319" opacity=".6"/><circle cx="8" cy="1" r=".45" fill="#f6cb80"/></pattern>
+   <symbol id="elif-pastry" viewBox="0 0 100 70">
+    <ellipse cx="50" cy="54" rx="47" ry="12" fill="url(#elif-syrup)"/>
+    <path d="M10 43 C9 25 24 12 43 11 C62 8 82 20 89 37 C95 51 79 58 57 59 C34 60 14 54 10 43Z" fill="url(#elif-crust)"/>
+    <path d="M10 43 C9 25 24 12 43 11 C62 8 82 20 89 37 C95 51 79 58 57 59 C34 60 14 54 10 43Z" fill="url(#elif-grain)" opacity=".72"/>
+    <path d="M22 28 Q29 19 39 18 M19 45 Q28 51 40 52 M62 18 l-3 7 5 6 -2 6 M38 23 l3 6 -4 5" fill="none" stroke="#9d5b28" stroke-width="1" opacity=".55"/>
+    <path d="M24 27 Q31 19 40 19 M45 15 Q51 13 57 16" fill="none" stroke="#ffe8b7" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>
+    <g fill="#829443"><path d="M39 16 l4 -5 5 2 -2 5Z"/><path d="M47 12 l4 -4 4 5 -3 4Z"/><path d="M53 15 l5 -3 5 4 -6 3Z"/><path d="M44 19 l4 -4 5 3 -3 4Z"/></g>
+    <g fill="#b1b75e"><path d="M40 13 l3 -3 4 2 -3 3Z"/><path d="M50 17 l3 -4 4 3 -2 4Z"/><path d="M57 12 l3 -2 4 3 -4 2Z"/></g>
+   </symbol>
+  </defs>
+ </svg>
+ <svg class="pastry p1" viewBox="0 0 100 70"><use href="#elif-pastry"/></svg>
+ <svg class="pastry p2" viewBox="0 0 100 70"><use href="#elif-pastry"/></svg>
+ <svg class="pastry p3" viewBox="0 0 100 70"><use href="#elif-pastry"/></svg>
+ <svg class="pastry p4" viewBox="0 0 100 70"><use href="#elif-pastry"/></svg>
+ <svg class="pastry p5" viewBox="0 0 100 70"><use href="#elif-pastry"/></svg>
+</div>
+<div class="elif-ek elif-benekk" id="elif-diva">DIVA :D</div>
+<div class="elif-ek elif-benekk" id="elif-affet">beni affet</div>
+<div class="elif-ek elif-benekk" id="elif-siir">Aşkın mı kör etti bu iki gözü
+Yoksa yıldızları kıskandıran
+güzelliğin mi?
+Kokun mu büyüledi beni
+Yoksa ruhlar dirilten
+ay tenin mi?</div>
+<a id="elif-song" href="https://www.youtube.com/watch?v=nEmEic4g2gQ" target="_blank" rel="noopener noreferrer" aria-label="Şarkımızı YouTube'da aç" style="display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #f5a9c880;border-radius:999px;padding:7px 15px;background:#361426dd;box-shadow:0 0 14px #ef72a64a;color:#ffe1ef">
+<svg width="25" height="24" viewBox="0 0 28 26" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path d="M14 24 3.8 13.8C-3 6.7 6.9 0 14 7 21.1 0 31 6.7 24.2 13.8Z" fill="#dd6598" stroke="#ffc6df" stroke-width="1.1"/><path d="M16.8 8.5v8.1c0 2.9-5.5 3.6-5.5.6 0-2 2.2-3.1 4-2.8V9.2l5.7-1.6v6.9c0 2.9-5.5 3.6-5.5.6 0-1.9 2.1-3 3.9-2.8V9.8Z" fill="#fff0f6"/></svg>
+Şarkımız</a>
+<style id="elif-okunabilirlik">
+#love{font-size:clamp(13px,min(3.7vw,2.7vh),29px)}
+#elif-siir{
+ color:#ffe3ef;
+ -webkit-text-fill-color:#ffe3ef;
+ background:none;
+ filter:none;
+ text-shadow:0 1px 3px #130812,0 0 8px #f57eaf80;
+}
+@media(max-width:600px){
+ #message{left:27%;width:46%;padding:0 2px}
+ #love{font-size:clamp(12px,3.3vw,19px)}
+ #elif-siir{font-size:clamp(9px,2.3vw,12px)}
+}
+</style>
+</body>
+</html>
+
+
+
